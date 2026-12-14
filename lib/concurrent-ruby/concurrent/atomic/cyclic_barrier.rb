@@ -71,7 +71,12 @@ module Concurrent
         @number_waiting += 1
 
         if @number_waiting == @parties
-          @action.call if @action
+          begin
+            @action.call if @action
+          rescue Exception
+            ns_generation_done @generation, :broken, false
+            raise
+          end
           ns_generation_done @generation, :fulfilled
           true
         else
