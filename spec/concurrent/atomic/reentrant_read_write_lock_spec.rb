@@ -180,7 +180,8 @@ module Concurrent
         ReentrantReadWriteLock::READ_LOCK_MASK.times { expect(lock.acquire_read_lock).to be true }
         expect { lock.acquire_read_lock }.to raise_error(ResourceLimitError)
         expect { lock.try_read_lock }.to raise_error(ResourceLimitError)
-        expect(lock.try_write_lock).to be false
+        expect(lock.try_write_lock).to be true
+        expect(lock.release_write_lock).to be true
         ReentrantReadWriteLock::READ_LOCK_MASK.times { expect(lock.release_read_lock).to be true }
         expect(lock).to be_free
       end

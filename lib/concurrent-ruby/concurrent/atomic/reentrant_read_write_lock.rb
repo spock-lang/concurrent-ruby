@@ -268,6 +268,8 @@ module Concurrent
         return true
       end
 
+      expected_readers = held > 0 ? 1 : 0
+
       while true
         c = @Counter.value
         raise ResourceLimitError.new('Too many writer threads') if max_writers?(c)
@@ -276,7 +278,7 @@ module Concurrent
         #   running right now, AND no writers who came before us still waiting to
         #   acquire the lock
         # Additionally, if any read locks have been taken, we must hold all of them
-        if held > 0 && @Counter.compare_and_set(1, c+RUNNING_WRITER)
+        if held > 0 && @Counter.compare_and_set(1, 1+RUNNING_WRITER)
           # If we are the only one reader and successfully swap the RUNNING_WRITER bit on, then we can go ahead
           @HeldCount.value = held + WRITE_LOCK_HELD
           return true
@@ -289,7 +291,7 @@ module Concurrent
               # So we have to do another check inside the synchronized section
               # If a writer OR another reader is running, then go to sleep
               c = @Counter.value
-              @WriteQueue.ns_wait if running_writer?(c) || running_readers(c) != held
+              @WriteQueue.ns_wait if running_writer?(c) || running_readers(c) != expected_readers
             end
             # Note: if you are thinking of replacing the above 'synchronize' block
             # with #wait_until, read the comment in #acquire_read_lock first!
@@ -300,7 +302,7 @@ module Concurrent
             # Otherwise go back and wait again
             c = @Counter.value
             if !running_writer?(c) &&
-               running_readers(c) == held &&
+               running_readers(c) == expected_readers &&
                @Counter.compare_and_set(c, c+RUNNING_WRITER-WAITING_WRITER)
               @HeldCount.value = held + WRITE_LOCK_HELD
               return true
@@ -319,9 +321,10 @@ module Concurrent
         @HeldCount.value = held + WRITE_LOCK_HELD
         return true
       else
+        expected_readers = held > 0 ? 1 : 0
         c = @Counter.value
         if !waiting_or_running_writer?(c) &&
-           running_readers(c) == held &&
+           running_readers(c) == expected_readers &&
            @Counter.compare_and_set(c, c+RUNNING_WRITER)
            @HeldCount.value = held + WRITE_LOCK_HELD
           return true
